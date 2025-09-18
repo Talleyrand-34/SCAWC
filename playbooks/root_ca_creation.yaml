@@ -1,0 +1,6 @@
+---
+- name: Create Root CA
+  hosts: localhost
+  gather_facts: no
+  roles:
+    - root_ca_creation

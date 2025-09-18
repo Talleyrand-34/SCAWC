@@ -1,0 +1,6 @@
+---
+- name: Domain Certificate Creation
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - domain_cert_creation

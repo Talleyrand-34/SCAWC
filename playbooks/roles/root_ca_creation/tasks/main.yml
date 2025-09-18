@@ -1,0 +1,78 @@
+---
+# tasks file for root_ca_creation
+- name: Create Root CA directories
+  file:
+    path: "{{ ca_root }}"
+    state: directory
+
+- name: Template root openssl.cnf
+  template:
+    src: root-openssl.cnf.j2
+    dest: "{{ ca_root }}/openssl.cnf"
+
+- name: Create Root CA directory structure
+  file:
+    path: "{{ ca_root }}/{{ item }}"
+    state: directory
+    mode: "{{ '0700' if item == 'private' else '0755' }}"
+  loop:
+    - certs
+    - crl
+    - newcerts
+    - private
+
+- name: Create Root CA index.txt file
+  file:
+    path: "{{ ca_root }}/index.txt"
+    state: touch
+
+- name: Create Root CA serial file with 1000
+  copy:
+    dest: "{{ ca_root }}/serial"
+    content: "1000\n"
+    force: no
+
+- name: Generate Root CA private key if missing
+  command: >
+    openssl genrsa -aes256 -out {{ ca_root }}/private/{{ root_ca_name }}.key.pem 4096
+  args:
+    creates: "{{ ca_root }}/private/{{ root_ca_name }}.key.pem"
+  register: gen_root_key
+  changed_when: gen_root_key.rc == 0
+
+- name: Set permissions on Root CA private key
+  file:
+    path: "{{ ca_root }}/private/{{ root_ca_name }}.key.pem"
+    mode: "0400"
+  when: gen_root_key is changed
+
+- name: Generate Root CA certificate (self-signed)
+  command: >
+    openssl req -config {{ ca_root }}/openssl.cnf
+    -key {{ ca_root }}/private/{{ root_ca_name }}.key.pem
+    -new -x509 -days 7300 -sha256 -extensions v3_ca
+    -out {{ ca_root }}/certs/{{ root_ca_name }}.cert.pem
+  args:
+    creates: "{{ ca_root }}/certs/{{ root_ca_name }}.cert.pem"
+  register: gen_root_cert
+  changed_when: gen_root_cert.rc == 0
+
+- name: Set permissions on Root CA certificate
+  file:
+    path: "{{ ca_root }}/certs/{{ root_ca_name }}.cert.pem"
+    mode: "0444"
+  when: gen_root_cert is changed
+
+- name: Create backwards compatibility symlink for ca.cert.pem
+  file:
+    src: "{{ root_ca_name }}.cert.pem"
+    dest: "{{ ca_root }}/certs/ca.cert.pem"
+    state: link
+  when: root_ca_name != "ca"
+
+- name: Create backwards compatibility symlink for ca.key.pem
+  file:
+    src: "{{ root_ca_name }}.key.pem"
+    dest: "{{ ca_root }}/private/ca.key.pem"
+    state: link
+  when: root_ca_name != "ca"

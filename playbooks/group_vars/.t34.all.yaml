@@ -1,0 +1,50 @@
+---
+# group_vars/all.yaml
+
+# Directory structure
+# root_dir: "/ca"
+root_dir: "{{ lookup('env','PWD') }}/ca-test"
+ca_root: "{{ root_dir }}"
+int_root: "{{ ca_root }}/intermediate"
+
+# Distinguished Name defaults
+countryName_default: "ES"
+stateOrProvinceName_default: "Galicia"
+localityName_default: "A Coru"
+organizationName_default: "T34"
+organizationalUnitName_default: "T34 NotACA"
+commonName_default: "T34 NotACA"
+commonName_intermediate_default: "T34 Intermediate NotACA"
+emailAddress_default: "t34@t34.dev"
+
+# # OpenSSL distinguished name fields for templates
+# C: "{{ countryName_default | default('ES') }}"
+# ST: "{{ stateOrProvinceName_default | default('Galicia') }}"
+# L: "{{ localityName_default | default('') }}"
+# O: "{{ organizationName_default | default('T34') }}"
+# OU: "{{ organizationalUnitName_default | default('T34 NotACA') }}"
+# CN: "{{ commonName_default | default('T34 NotACA') }}"
+# emailAddress: "{{ emailAddress_default | default('t34@t34.dev') }}"
+
+# san_domains: ["db.example.com", "cache.example.com"]
+san_domains: ["db.example.com", "cache.example.com", "added.example.com"]
+cert_identifier: "backend-services"
+
+alt_names:
+  - ca.i.t34.dev
+  - proxmox.i.t34.dev
+  - opnsense.i.t34.dev
+  - jelly.i.t34.dev
+  - qb.i.t34.dev
+  - "ri.t34.dev"
+  - "i.34.dev"
+  - "*.ri.t34.dev"
+  - "*.i.34.dev"
+
+server_domain: "i.t34.dev"
+server_subj: "/C={{ countryName_default }}/ST={{ stateOrProvinceName_default }}/O={{ organizationName_default }}/OU={{ organizationalUnitName_default }}/CN={{ server_domain }}/emailAddress={{ emailAddress_default }}"
+server_domains:
+  - a.i.t34.dev
+  - b.i.t34.dev
+# For the subject, you’ll use the first domain as CN (common practice)
+server_subjs: "/C={{ countryName_default }}/ST={{ stateOrProvinceName_default }}/O={{ organizationName_default }}/OU={{ organizationalUnitName_default }}/CN={{ server_domains[0] }}/emailAddress={{ emailAddress_default }}"

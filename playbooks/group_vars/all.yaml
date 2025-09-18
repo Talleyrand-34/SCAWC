@@ -1,0 +1,34 @@
+---
+# group_vars/all.yaml
+
+# Directory structure
+root_dir: "{{ lookup('env','PWD') }}"
+ca_root: "{{ root_dir }}/out"
+int_root: "{{ ca_root }}/intermediate"
+cert_filename: "X.key.pem"
+root_ca_name: "ca"
+intermediate_ca_name: "webCA"
+
+# Distinguished Name defaults
+countryName_default: "ES"
+stateOrProvinceName_default: "Galicia"
+localityName_default: "TTT"
+organizationName_default: "TTT"
+organizationalUnitName_default: "TTT"
+commonName_default: "CA"
+commonName_intermediate_default: "CA2"
+emailAddress_default: "a@a.ex"
+
+# # OpenSSL distinguished name fields for templates
+C: "{{ countryName_default | default('XX') }}"
+ST: "{{ stateOrProvinceName_default | default('XX') }}"
+L: "{{ localityName_default | default('XX') }}"
+O: "{{ organizationName_default | default('XX') }}"
+OU: "{{ organizationalUnitName_default | default('XX') }}"
+CN: "{{ commonName_default | default('T34 NotACA') }}"
+emailAddress: "{{ emailAddress_default | default('XX@xx.dev') }}"
+
+server_domain: "example.es"
+san_domains: ["example.es", "*.example.es", "*.*.example.es"]
+cert_identifier: "tds.es"
+server_subj: "/C={{ countryName_default }}/ST={{ stateOrProvinceName_default }}/O={{ organizationName_default }}/OU={{ organizationalUnitName_default }}/CN={{ server_domain }}/emailAddress={{ emailAddress_default }}"

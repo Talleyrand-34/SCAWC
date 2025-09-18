@@ -1,0 +1,152 @@
+---
+# tasks file for domain_cert_creation
+- name: Set certificate identifier
+  set_fact:
+    cert_id: "{{ cert_identifier if cert_identifier else ansible_date_time.epoch }}"
+
+- name: Set certificate filename base
+  set_fact:
+    cert_filename: "{{ cert_base_cn | default(server_domain) }}-{{ cert_id }}"
+
+- name: Generate server private key if missing
+  command: >
+    openssl genrsa -aes256 -out {{ int_root }}/private/{{ cert_filename }}.key.pem 2048
+  args:
+    creates: "{{ int_root }}/private/{{ cert_filename }}.key.pem"
+  register: gen_srv_key
+  changed_when: gen_srv_key.rc == 0
+
+- name: Set permissions on server private key
+  file:
+    path: "{{ int_root }}/private/{{ cert_filename }}.key.pem"
+    mode: "0400"
+  when: gen_srv_key is changed
+
+# Handle CN based on use_exact_cn setting
+- name: Generate random prefix for CN uniqueness
+  set_fact:
+    cn_prefix: "{{ 999999 | random | string }}"
+  when: not (use_exact_cn | default(false))
+
+- name: Create unique subject with random CN prefix to avoid collision
+  set_fact:
+    unique_server_subj: "{{ server_subj | regex_replace('CN=([^,/]+)', 'CN=' + cn_prefix + '-\\1') }}"
+  when: not (use_exact_cn | default(false))
+
+- name: Use exact subject as specified
+  set_fact:
+    unique_server_subj: "{{ server_subj }}"
+  when: use_exact_cn | default(false)
+
+- name: Add alt_names section to intermediate openssl.cnf
+  blockinfile:
+    path: "{{ int_root }}/openssl.cnf"
+    marker: "# {mark} ANSIBLE MANAGED SAN SECTION"
+    block: |
+      [ alt_names ]
+      {% for domain in san_domains %}
+      DNS.{{ loop.index }} = {{ domain }}
+      {% endfor %}
+  when: san_domains is defined and san_domains | length > 0
+
+- name: Update server_cert section to use alt_names
+  lineinfile:
+    path: "{{ int_root }}/openssl.cnf"
+    regexp: "^extendedKeyUsage = serverAuth$"
+    line: |
+      extendedKeyUsage = serverAuth
+      subjectAltName = @alt_names
+    backrefs: no
+  when: san_domains is defined and san_domains | length > 0
+
+- name: Generate server CSR with unique subject
+  command: >
+    openssl req -config {{ int_root }}/openssl.cnf
+    -key {{ int_root }}/private/{{ cert_filename }}.key.pem
+    -new -sha256
+    -out {{ int_root }}/csr/{{ cert_filename }}.csr.pem
+    -subj "{{ unique_server_subj }}"
+  args:
+    creates: "{{ int_root }}/csr/{{ cert_filename }}.csr.pem"
+  register: gen_srv_csr
+  changed_when: gen_srv_csr.rc == 0
+
+# OPTION 1: Use unique_subject = no in openssl.cnf (Recommended)
+- name: Disable unique subject requirement in openssl.cnf
+  lineinfile:
+    path: "{{ int_root }}/openssl.cnf"
+    regexp: '^#?\s*unique_subject\s*='
+    line: "unique_subject = no"
+    insertafter: '^\[ CA_default \]'
+
+# OPTION 2: Alternative - Revoke existing certificate first (if needed)
+- name: Check if certificate with same base subject already exists
+  shell: >
+    grep "{{ server_subj }}" {{ int_root }}/index.txt | grep "^V" || true
+  register: existing_cert
+  changed_when: false
+
+- name: Get serial number of existing valid certificate
+  set_fact:
+    existing_serial: "{{ existing_cert.stdout.split('\t')[3] }}"
+  when: existing_cert.stdout != ""
+
+- name: Revoke existing certificate if found
+  command: >
+    openssl ca -config {{ int_root }}/openssl.cnf
+    -revoke {{ int_root }}/certs/{{ existing_serial }}.pem
+  when: existing_cert.stdout != "" and revoke_existing | default(false)
+  ignore_errors: yes
+
+# Set flexible policy for certificate creation
+- name: Set policy to policy_anything for maximum flexibility
+  lineinfile:
+    path: "{{ int_root }}/openssl.cnf"
+    regexp: '^policy\s*='
+    line: "policy            = policy_anything"
+    backrefs: no
+
+- name: Add policy_anything section for maximum flexibility
+  blockinfile:
+    path: "{{ int_root }}/openssl.cnf"
+    marker: "# {mark} ANSIBLE MANAGED POLICY SECTION"
+    insertafter: '^\[ policy_loose \]'
+    block: |
+      [ policy_anything ]
+      countryName             = optional
+      stateOrProvinceName     = optional
+      localityName            = optional
+      organizationName        = optional
+      organizationalUnitName  = optional
+      commonName              = optional
+      emailAddress            = optional
+
+# FIXED: Sign certificate with proper handling of duplicates
+# TODO: Modify days to parameter
+- name: Sign server certificate with Intermediate CA
+  command: >
+    openssl ca -batch -config {{ int_root }}/openssl.cnf
+    -extensions server_cert -days 3750 -notext -md sha256
+    -policy policy_anything
+    -in {{ int_root }}/csr/{{ cert_filename }}.csr.pem
+    -out {{ int_root }}/certs/{{ cert_filename }}.cert.pem
+  register: sign_srv_cert
+  changed_when: sign_srv_cert.rc == 0
+
+- name: Convert server certificate to DER format
+  command: >
+    openssl x509 -outform der -in {{ int_root }}/certs/{{ cert_filename }}.cert.pem -out {{ int_root }}/certs/{{ cert_filename }}.cert
+  when: sign_srv_cert is changed
+
+- name: Convert private key to unencrypted PEM
+  command: >
+    openssl pkey -in {{ int_root }}/private/{{ cert_filename }}.key.pem -out {{ int_root }}/private/{{ cert_filename }}.key
+  when: gen_srv_key is changed
+
+# ADDITIONAL: Clean up configuration after certificate creation
+- name: Remove temporary SAN section from openssl.cnf
+  blockinfile:
+    path: "{{ int_root }}/openssl.cnf"
+    marker: "# {mark} ANSIBLE MANAGED SAN SECTION"
+    state: absent
+  when: cleanup_config | default(true)

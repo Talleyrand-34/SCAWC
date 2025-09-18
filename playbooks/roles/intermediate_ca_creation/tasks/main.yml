@@ -1,0 +1,103 @@
+---
+# tasks file for intermediate_ca_creation
+- name: Create intermediate directory
+  file:
+    path: "{{ int_root }}"
+    state: directory
+
+- name: Template intermediate openssl.cnf
+  template:
+    src: int-openssl.cnf.j2
+    dest: "{{ int_root }}/openssl.cnf"
+
+- name: Create Intermediate CA directory structure
+  file:
+    path: "{{ int_root }}/{{ item }}"
+    state: directory
+    mode: "{{ '0700' if item == 'private' else '0755' }}"
+  loop:
+    - certs
+    - crl
+    - csr
+    - newcerts
+    - private
+
+- name: Create Intermediate CA index.txt file
+  file:
+    path: "{{ int_root }}/index.txt"
+    state: touch
+
+- name: Create Intermediate CA serial file with 1000
+  copy:
+    dest: "{{ int_root }}/serial"
+    content: "1000\n"
+    force: no
+
+- name: Generate Intermediate CA private key if missing
+  command: >
+    openssl genrsa -aes256 -out {{ int_root }}/private/{{ intermediate_ca_name }}.key.pem 4096
+  args:
+    creates: "{{ int_root }}/private/{{ intermediate_ca_name }}.key.pem"
+  register: gen_int_key
+  changed_when: gen_int_key.rc == 0
+
+- name: Set permissions on Intermediate CA private key
+  file:
+    path: "{{ int_root }}/private/{{ intermediate_ca_name }}.key.pem"
+    mode: "0400"
+  when: gen_int_key is changed
+
+- name: Generate Intermediate CA CSR
+  command: >
+    openssl req -config {{ int_root }}/openssl.cnf
+    -new -sha256
+    -key {{ int_root }}/private/{{ intermediate_ca_name }}.key.pem
+    -out {{ int_root }}/csr/{{ intermediate_ca_name }}.csr.pem
+  args:
+    creates: "{{ int_root }}/csr/{{ intermediate_ca_name }}.csr.pem"
+  register: gen_int_csr
+  changed_when: gen_int_csr.rc == 0
+
+- name: Sign Intermediate CA certificate with Root CA
+  command: >
+    openssl ca -batch -config {{ ca_root }}/openssl.cnf
+    -extensions v3_intermediate_ca
+    -days 3650 -notext -md sha256
+    -in {{ int_root }}/csr/{{ intermediate_ca_name }}.csr.pem
+    -out {{ int_root }}/certs/{{ intermediate_ca_name }}.cert.pem
+  args:
+    creates: "{{ int_root }}/certs/{{ intermediate_ca_name }}.cert.pem"
+  register: sign_int_cert
+  changed_when: sign_int_cert.rc == 0
+
+- name: Set permissions on Intermediate CA certificate
+  file:
+    path: "{{ int_root }}/certs/{{ intermediate_ca_name }}.cert.pem"
+    mode: "0444"
+  when: sign_int_cert is changed
+
+- name: Create CA chain file
+  shell: cat {{ int_root }}/certs/{{ intermediate_ca_name }}.cert.pem {{ ca_root }}/certs/{{ root_ca_name }}.cert.pem > {{ int_root }}/certs/ca-chain.cert.pem
+  args:
+    creates: "{{ int_root }}/certs/ca-chain.cert.pem"
+
+- name: Create backwards compatibility symlink for intermediate.cert.pem
+  file:
+    src: "{{ intermediate_ca_name }}.cert.pem"
+    dest: "{{ int_root }}/certs/intermediate.cert.pem"
+    state: link
+  when: intermediate_ca_name != "intermediate"
+
+- name: Create backwards compatibility symlink for intermediate.key.pem
+  file:
+    src: "{{ intermediate_ca_name }}.key.pem"
+    dest: "{{ int_root }}/private/intermediate.key.pem"
+    state: link
+  when: intermediate_ca_name != "intermediate"
+
+- name: Create backwards compatibility symlink for intermediate.csr.pem
+  file:
+    src: "{{ intermediate_ca_name }}.csr.pem"
+    dest: "{{ int_root }}/csr/intermediate.csr.pem"
+    state: link
+  when: intermediate_ca_name != "intermediate"

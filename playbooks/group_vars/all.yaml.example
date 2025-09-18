@@ -1,0 +1,55 @@
+---
+# group_vars/all.yaml
+
+# Directory structure
+ca_root: ""
+int_root: ""
+
+# CA naming configuration
+root_ca_name: "ca"
+intermediate_ca_name: "intermediate"
+
+# Distinguished Name defaults
+countryName_default: ""
+stateOrProvinceName_default: ""
+localityName_default: ""
+organizationName_default: ""
+organizationalUnitName_default: ""
+commonName_default: ""
+commonName_intermediate_default: ""
+emailAddress_default: ""
+
+
+# For one domain certification
+server_domain: ""
+server_subj: "/C={{ countryName_default }}/ST={{ stateOrProvinceName_default }}/O={{ organizationName_default }}/OU={{ organizationalUnitName_default }}/CN={{ server_domain }}/emailAddress={{ emailAddress_default }}"
+
+# SAN domains for dynamic certificate creation
+san_domains: []
+# Example: 
+# san_domains:
+#   - "1.example.com"
+#   - "2.example.com"
+#   - "api.example.com"
+
+# Certificate identifier for avoiding CN collisions (optional)
+# If not set, timestamp will be used automatically
+cert_identifier: ""
+# Example: cert_identifier: "web-servers"
+
+# Base common name for certificates with dynamic SANs
+# Will be combined with cert_identifier to create unique CN
+cert_base_cn: "{{ server_domain }}"
+
+# Use exact CN without modification (ignores collisions)
+# Set to true when you want the CN to be exactly as specified in server_subj
+use_exact_cn: false
+# Example: use_exact_cn: true
+
+# Experimental multiple_domains
+# For multiple domains certification
+# Implications of vars reutilization unexplored
+server_domains:
+  - 
+  - 
+server_subjs: "/C={{ countryName_default }}/ST={{ stateOrProvinceName_default }}/O={{ organizationName_default }}/OU={{ organizationalUnitName_default }}/CN={{ server_domains[0] }}/emailAddress={{ emailAddress_default }}"
