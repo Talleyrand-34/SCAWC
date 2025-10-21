@@ -6,6 +6,7 @@ root_dir: "{{ lookup('env','PWD') }}"
 ca_root: "{{ root_dir }}/out"
 int_root: "{{ ca_root }}/intermediate"
 cert_filename: "X.key.pem"
+cert_base_cn: "base"
 root_ca_name: "ca"
 intermediate_ca_name: "webCA"
 
