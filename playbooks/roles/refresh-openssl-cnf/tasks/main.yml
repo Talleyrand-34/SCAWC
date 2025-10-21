@@ -1,0 +1,31 @@
+---
+# tasks file for refresh-openssl-cnf
+- name: Backup existing intermediate openssl.cnf
+  copy:
+    src: "{{ int_root }}/openssl.cnf"
+    dest: "{{ int_root }}/openssl.cnf.backup"
+    remote_src: yes
+  when: int_root is defined
+
+- name: Regenerate intermediate openssl.cnf from template with current variables
+  template:
+    src: int-openssl.cnf.j2
+    dest: "{{ int_root }}/openssl.cnf"
+  when: int_root is defined
+
+- name: Backup existing root openssl.cnf
+  copy:
+    src: "{{ ca_root }}/openssl.cnf"
+    dest: "{{ ca_root }}/openssl.cnf.backup"
+    remote_src: yes
+  when: ca_root is defined
+
+- name: Regenerate root openssl.cnf from template with current variables
+  template:
+    src: root-openssl.cnf.j2
+    dest: "{{ ca_root }}/openssl.cnf"
+  when: ca_root is defined
+
+- name: Display refresh completion message
+  debug:
+    msg: "OpenSSL configuration files have been refreshed with current variables from group_vars/all.yaml"

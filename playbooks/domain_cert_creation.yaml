@@ -3,4 +3,5 @@
   hosts: localhost
   gather_facts: false
   roles:
+    - refresh-openssl-cnf
     - domain_cert_creation
